@@ -1,0 +1,67 @@
+services:
+  enterprise-idp:
+    build: .
+    container_name: hcltech-enterprise-idp
+    environment:
+      DB_PATH: /data/idp.db
+      IDP_DAILY_SHOWCASE_RESET_ENABLED: "true"
+      DEVOPS_REPOSITORY_PUSH_ENABLED: ${DEVOPS_REPOSITORY_PUSH_ENABLED:-false}
+      DEVOPS_GITHUB_TOKEN: ${DEVOPS_GITHUB_TOKEN:-}
+      DEVOPS_GITLAB_TOKEN: ${DEVOPS_GITLAB_TOKEN:-}
+      DEVOPS_BITBUCKET_USERNAME: ${DEVOPS_BITBUCKET_USERNAME:-}
+      DEVOPS_BITBUCKET_TOKEN: ${DEVOPS_BITBUCKET_TOKEN:-}
+      DEVOPS_AZURE_DEVOPS_PAT: ${DEVOPS_AZURE_DEVOPS_PAT:-}
+      OTEL_SERVICE_NAME: hcltech-enterprise-idp
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=hcltech,deployment.environment=development
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+    volumes:
+      - idp_data:/data
+    networks:
+      - default
+    depends_on:
+      - alloy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/summary',timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  https-proxy:
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - enterprise-idp
+    restart: unless-stopped
+  alloy:
+    image: grafana/alloy:v1.12.2
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+    environment:
+      PROMETHEUS_REMOTE_WRITE_URL: ${PROMETHEUS_REMOTE_WRITE_URL:-http://mimir:9009/api/v1/push}
+      TEMPO_OTLP_GRPC_ENDPOINT: ${TEMPO_OTLP_GRPC_ENDPOINT:-tempo:4317}
+      LOKI_OTLP_ENDPOINT: ${LOKI_OTLP_ENDPOINT:-http://loki:3100/otlp}
+    networks:
+      - default
+      - lgtm
+    restart: unless-stopped
+networks:
+  lgtm:
+    external: true
+    name: hcltech-lgtm_default
+volumes:
+  idp_data:
+  caddy_data:
+  caddy_config:

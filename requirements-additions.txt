@@ -1,0 +1,4 @@
+opentelemetry-distro[otlp]
+opentelemetry-instrumentation-fastapi
+opentelemetry-instrumentation-requests
+opentelemetry-instrumentation-logging
